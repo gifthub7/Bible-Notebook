@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Modern Bible Journal — Layout A+</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#fbfaf8;--card:#ffffff;--muted:#8b7e73;--ink:#2d2a26;--accent:#b78a3c;--panel:#fbfbfb}
+  html,body{height:100%;margin:0;background:var(--bg);font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial;color:var(--ink)}
+  .app{max-width:1100px;margin:28px auto;padding:18px;display:grid;grid-template-columns:1fr 360px;gap:18px}
+  .left{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 6px 20px rgba(40,30,20,0.04)}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  h1{font-size:18px;margin:0;font-weight:600}
+  .sub{color:var(--muted);font-size:13px}
+
+  .controls{margin-bottom:12px}
+  textarea#paste{width:100%;height:96px;border:1px solid rgba(40,30,20,0.06);border-radius:8px;padding:10px;font-size:14px;resize:vertical}
+  .btn{background:var(--accent);border:none;color:white;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+  .link-btn{background:transparent;border:1px solid rgba(40,30,20,0.06);padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer}
+
+  .verses{max-height:62vh;overflow:auto;padding-right:6px}
+  .verse{display:flex;gap:12px;padding:10px;border-bottom:1px solid rgba(40,30,20,0.03);align-items:flex-start}
+  .verse-num{width:40px;color:var(--accent);font-weight:600}
+  .verse-text{flex:1;font-size:16px;line-height:1.6}
+  .word{cursor:pointer;border-radius:4px;padding:1px 3px}
+  .word:hover{background:rgba(183,138,60,0.08)}
+
+  /* right panel */
+  .right{background:var(--panel);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;box-shadow:0 6px 20px rgba(40,30,20,0.03)}
+  .tabs{display:flex;gap:8px}
+  .tab{flex:1;padding:8px;border-radius:8px;text-align:center;cursor:pointer;font-weight:600}
+  .tab.active{background:var(--accent);color:white}
+  .panel-body{flex:1;overflow:auto;padding-top:6px}
+  .word-title{font-weight:700;color:var(--accent);margin-bottom:6px}
+  .small{color:var(--muted);font-size:13px}
+  .note-area{width:100%;height:220px;border:1px solid rgba(40,30,20,0.05);border-radius:8px;padding:10px;font-size:14px;resize:vertical}
+  .save-row{display:flex;justify-content:flex-end;margin-top:6px}
+  .muted{color:var(--muted);font-size:13px}
+
+  footer{grid-column:1/-1;margin-top:10px;color:var(--muted);font-size:13px;text-align:center}
+
+  @media(max-width:980px){.app{grid-template-columns:1fr} .right{order:2}}
+</style>
+</head>
+<body>
+  <div class="app">
+    <main class="left" aria-live="polite">
+      <header>
+        <div>
+          <h1>Modern Bible Journal</h1>
+          <div class="sub">Layout A+ — one verse per line · paste any chapter · click words for meanings</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="loadSample" class="link-btn">Load sample KJV</button>
+          <button id="clearLocal" class="link-btn">Clear saved notes</button>
+        </div>
+      </header>
+
+      <section class="controls">
+        <label class="small">Paste NKJV (your copy) or KJV text here (include verse numbers):</label>
+        <textarea id="paste" placeholder="e.g.\n1 The proverbs of Solomon...\n2 To know wisdom and instruction..."></textarea>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <button id="process" class="btn">Process</button>
+          <button id="autoLayout" class="link-btn">Auto-detect paste (fast)</button>
+        </div>
+      </section>
+
+      <section class="verses" id="verses" tabindex="0"></section>
+
+    </main>
+
+    <aside class="right" role="complementary">
+      <div class="tabs" role="tablist">
+        <div id="tabMeaning" class="tab active" role="tab">Word Meaning</div>
+        <div id="tabNotes" class="tab" role="tab">My Notes</div>
+      </div>
+
+      <div class="panel-body">
+        <div id="meaningView">
+          <div class="word-title" id="wTitle">Click a word</div>
+          <div class="small" id="wMeta">Simple definition · Bible-context</div>
+          <div style="height:8px"></div>
+          <div><strong>Simple definition</strong></div>
+          <div id="wSimple" class="muted" style="margin-bottom:8px">(offline first — online extended lookup when available)</div>
+          <div><strong>Bible-context meaning</strong></div>
+          <div id="wContext" class="muted">(click a word to see a short Bible-context note)</div>
+        </div>
+
+        <div id="notesView" style="display:none">
+          <div class="small" style="margin-bottom:6px">Notes saved locally for the current chapter. This is one merged reflection notebook.</div>
+          <textarea id="notes" class="note-area" placeholder="Write your reflections for the whole chapter here..."></textarea>
+          <div class="save-row"><button id="saveNotes" class="btn">Save Notes</button></div>
+        </div>
+      </div>
+
+      <div class="small muted">Right panel · quick reference · offline dictionary included</div>
+    </aside>
+
+    <footer>Designed for private study — runs locally in your browser.</footer>
+  </div>
+
+<script>
+// Lightweight offline dictionary (extendable)
+const offline = {
+  "lurk":{"def":"To lie hidden, waiting to ambush; to remain out of sight for a bad purpose.","ctx":"In Proverbs, 'lurk privily' describes secret plotting to harm the innocent."},
+  "entice":{"def":"To tempt or lure someone into wrongdoing.","ctx":"Sinners entice the naive into schemes; a warning against bad company."},
+  "wisdom":{"def":"Good sense, skill in living, and moral insight.","ctx":"Central theme of Proverbs — choose wisdom rather than folly."},
+  "instruction":{"def":"Teaching or training; guidance.","ctx":"Often parental or divine guidance leading to right living."},
+  "fool":{"def":"One who rejects wisdom and moral restraint.","ctx":"Moral foolishness, not lack of intelligence, is condemned in Proverbs."},
+  "subtilty":{"def":"Cunning or crafty behavior.","ctx":"Used for deceptive schemes opposed to honest living."},
+  "righteousness":{"def":"Moral rightness; living according to God's standards.","ctx":"Opposite of wickedness; often produces blessing."}
+};
+
+// DOM
+const versesEl = document.getElementById('verses');
+const pasteEl = document.getElementById('paste');
+const processBtn = document.getElementById('process');
+const loadSample = document.getElementById('loadSample');
+const clearLocal = document.getElementById('clearLocal');
+const autoLayout = document.getElementById('autoLayout');
+
+const tabMeaning = document.getElementById('tabMeaning');
+const tabNotes = document.getElementById('tabNotes');
+const meaningView = document.getElementById('meaningView');
+const notesView = document.getElementById('notesView');
+const wTitle = document.getElementById('wTitle');
+const wSimple = document.getElementById('wSimple');
+const wContext = document.getElementById('wContext');
+const notesEl = document.getElementById('notes');
+const saveNotesBtn = document.getElementById('saveNotes');
+
+let currentMeta = {book:'Custom',chapter:'1'};
+
+function renderVerses(text){
+  versesEl.innerHTML='';
+  const lines = text.split(/\n+/).filter(l=>l.trim());
+  lines.forEach(line=>{
+    const m = line.match(/^\s*(\d+)\s*(.*)$/);
+    if(!m){
+      // if no verse number, try to split into pseudo-verses by sentence? For simplicity, show as paragraph with no number
+      const wrapper = document.createElement('div'); wrapper.className='verse';
+      const num = document.createElement('div'); num.className='verse-num'; num.textContent='';
+      const vt = document.createElement('div'); vt.className='verse-text'; vt.textContent=line;
+      wrapper.appendChild(num); wrapper.appendChild(vt); versesEl.appendChild(wrapper); return;
+    }
+    const num = m[1]; const verseText = m[2];
+    const wrapper = document.createElement('div'); wrapper.className='verse';
+    const vn = document.createElement('div'); vn.className='verse-num'; vn.textContent=num;
+    const vt = document.createElement('div'); vt.className='verse-text';
+
+    // tokenization: split keeping punctuation attached for readability but store core word
+    const tokens = verseText.split(/(\s+)/);
+    const frag = document.createDocumentFragment();
+    tokens.forEach(tok=>{
+      if(/^\s+$/.test(tok)) frag.appendChild(document.createTextNode(tok));
+      else{
+        const span = document.createElement('span'); span.className='word'; span.textContent=tok;
+        const core = tok.replace(/^[^a-zA-Z']+|[^a-zA-Z']+$/g,'').toLowerCase();
+        span.dataset.core = core;
+        frag.appendChild(span);
+      }
+    });
+    vt.appendChild(frag);
+
+    wrapper.appendChild(vn); wrapper.appendChild(vt); versesEl.appendChild(wrapper);
+  });
+}
+
+// fast delegation for word clicks
+versesEl.addEventListener('click', e=>{
+  const span = e.target.closest('.word');
+  if(!span) return;
+  const core = span.dataset.core || span.textContent.trim().toLowerCase();
+  showMeaning(core);
+  // switch to meaning tab
+  activateTab('meaning');
+});
+
+function showMeaning(core){
+  if(!core) return; wTitle.textContent = core;
+  // offline first
+  const off = offline[core];
+  if(off){ wSimple.textContent = off.def; wContext.textContent = off.ctx; return; }
+  // otherwise optimistic quick hint
+  wSimple.textContent = 'Loading...'; wContext.textContent = '';
+  // try online dictionaryapi.dev; timeout fallback
+  const controller = new AbortController(); const signal = controller.signal;
+  const timeout = setTimeout(()=>controller.abort(),3000);
+  fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(core), {signal})
+    .then(r=>{ clearTimeout(timeout); if(!r.ok) throw new Error('no'); return r.json() })
+    .then(j=>{
+      const meaning = j[0]?.meanings?.[0];
+      const def = meaning?.definitions?.[0]?.definition || '(no definition)';
+      const ex = meaning?.definitions?.[0]?.example;
+      wSimple.innerHTML = def + (ex? '<div class="small" style="margin-top:6px"><em>"'+ex+'"</em></div>':'' );
+      wContext.textContent = generateContext(core);
+    })
+    .catch(_=>{
+      wSimple.textContent = '(offline fallback) definition not found locally.'; wContext.textContent = generateContext(core);
+    });
+}
+
+function generateContext(word){
+  // gentle, useful template
+  return `In Proverbs and similar passages, "${word}" typically relates to moral or practical life teaching; reflect on how this word interacts with wisdom or folly in the verse.`;
+}
+
+// tabs
+function activateTab(which){
+  if(which==='meaning'){ tabMeaning.classList.add('active'); tabNotes.classList.remove('active'); meaningView.style.display='block'; notesView.style.display='none'; }
+  else{ tabMeaning.classList.remove('active'); tabNotes.classList.add('active'); meaningView.style.display='none'; notesView.style.display='block'; }
+}
+
+tabMeaning.addEventListener('click', ()=>activateTab('meaning'));
+tabNotes.addEventListener('click', ()=>activateTab('notes'));
+
+// notes local save/load
+function notesKey(){ return `mbj::${currentMeta.book}::${currentMeta.chapter}` }
+function saveNotes(){ localStorage.setItem(notesKey(), notesEl.value); alert('Notes saved locally.'); }
+function loadNotes(){ const s = localStorage.getItem(notesKey()); notesEl.value = s || ''; }
+saveNotesBtn.addEventListener('click', saveNotes);
+
+// process paste
+processBtn.addEventListener('click', ()=>{
+  const t = pasteEl.value.trim(); if(!t) return alert('Paste chapter text first');
+  // try to detect book/chapter header like "Proverbs 1" on first line
+  const first = t.split(/\n/)[0] || '';
+  const head = first.match(/([A-Za-z ]+)\s+(\d+)/);
+  if(head){ currentMeta.book = head[1].trim(); currentMeta.chapter = head[2]; }
+  else { currentMeta.book='Custom'; currentMeta.chapter='1'; }
+  renderVerses(t); loadNotes();
+});
+
+loadSample.addEventListener('click', ()=>{ pasteEl.value = `1 The proverbs of Solomon the son of David, king of Israel.\n2 To know wisdom and instruction; to perceive the words of understanding;\n3 To receive the instruction of wisdom, justice, and judgment, and equity;\n4 To give subtilty to the simple, to the young man knowledge and discretion.\n5 A wise man will hear, and will increase learning; and a man of understanding shall attain unto wise counsels:\n6 To understand a proverb, and the interpretation; the words of the wise, and their dark sayings.\n7 The fear of the LORD is the beginning of knowledge: but fools despise wisdom and instruction.`; processBtn.click(); window.scrollTo({top:0,behavior:'smooth'}); });
+
+clearLocal.addEventListener('click', ()=>{ if(!confirm('Clear all saved notes for this book/chapter?')) return; localStorage.removeItem(notesKey()); notesEl.value=''; alert('Cleared.'); });
+
+autoLayout.addEventListener('click', ()=>{ // quick helper to split long pasted paragraphs into numbered lines if user omitted verse numbers
+  const t = pasteEl.value.trim(); if(!t) return alert('Paste text first');
+  // naive split on sentences ending with ; or . and add numbers
+  const parts = t.split(/(?<=[\.\;\?\!])\s+/);
+  const rebuilt = parts.map((p,i)=> (i+1) + ' ' + p.trim()).join('\n'); pasteEl.value = rebuilt; alert('Auto-detected layout applied — please review then press Process.');
+});
+
+// initial state: load sample
+window.addEventListener('load', ()=>{ loadSample.click(); });
+
+</script>
+</body>
+</html>
